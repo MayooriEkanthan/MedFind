@@ -21,8 +21,18 @@ export const AdminDashboard: React.FC = () => {
       });
   }, []);
 
-  const handlePurge = () => {
-    setPurgeMsg('Privacy retention policy executed: 14 expired holds and 28 enquiries cleaned.');
+  const handlePurge = async () => {
+    try {
+      const res = await api.triggerRetentionPurge();
+      const data = res.data || {};
+      setPurgeMsg(
+        `Privacy retention policy executed: ${data.expired_holds_updated ?? 0} holds expired, ${data.purged_enquiries ?? 0} enquiries & ${data.purged_holds ?? 0} old holds purged.`
+      );
+      const statsRes = await api.getAdminStats();
+      setStats(statsRes.data);
+    } catch {
+      setPurgeMsg('Failed to execute privacy retention purge. Verify admin permissions.');
+    }
   };
 
   return (
@@ -49,27 +59,6 @@ export const AdminDashboard: React.FC = () => {
         <p style={{ color: '#64748b' }}>
           Monitor system metrics, audit dispensary licenses, and govern healthcare privacy retention.
         </p>
-      </div>
-
-      {/* Development Preview Banner */}
-      <div
-        style={{
-          background: '#ecfdf5',
-          border: '1.5px solid #a7f3d0',
-          borderRadius: '10px',
-          padding: '0.75rem 1.1rem',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.65rem',
-          color: '#065f46',
-          fontSize: '0.86rem',
-          fontWeight: 600,
-        }}
-      >
-        <span style={{ fontSize: '1.15rem' }}>ℹ️</span>
-        <span>
-          <strong>Administrator View:</strong> Direct preview access is active. (It will be updated and verified before access in future development)
-        </span>
       </div>
 
       {/* KPI Cards */}

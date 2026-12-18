@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 
 from app.core.db import get_db
+from app.core.deps import require_admin
 from app.models.user import User
 from app.models.pharmacy import Pharmacy
 from app.models.stock import Stock
@@ -11,7 +12,11 @@ from app.models.hold import Hold, HoldStatus
 from app.schemas.user import UserResponse
 from app.services.retention import RetentionService
 
-router = APIRouter(prefix="/admin", tags=["Administration"])
+router = APIRouter(
+    prefix="/admin",
+    tags=["Administration"],
+    dependencies=[Depends(require_admin)],
+)
 
 
 @router.get("/stats")

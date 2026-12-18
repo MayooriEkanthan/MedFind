@@ -4,7 +4,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.core.db import get_db
+from app.core.deps import require_pharmacy_or_admin
 from app.models.pharmacy import Pharmacy
+from app.models.user import User
 from app.schemas.pharmacy import PharmacyCreate, PharmacyResponse, PharmacyUpdate
 
 router = APIRouter(prefix="/pharmacies", tags=["Pharmacies"])
@@ -32,9 +34,13 @@ async def get_pharmacy(pharmacy_id: int, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("", response_model=PharmacyResponse, status_code=status.HTTP_201_CREATED)
-async def create_pharmacy(pharmacy_in: PharmacyCreate, db: AsyncSession = Depends(get_db)):
+async def create_pharmacy(
+    pharmacy_in: PharmacyCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_pharmacy_or_admin),
+):
     """Register a new pharmacy."""
-    pharmacy = Pharmacy(**pharmacy_in.model_dump())
+    pharmacy = Pharmacy(**pharmacy_in.model_dump(), owner_id=current_user.id)
     db.add(pharmacy)
     await db.commit()
     await db.refresh(pharmacy)

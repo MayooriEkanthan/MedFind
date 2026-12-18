@@ -5,7 +5,9 @@ from sqlalchemy import select, and_
 from sqlalchemy.orm import joinedload
 
 from app.core.db import get_db
+from app.core.deps import require_pharmacy_or_admin, verify_pharmacy_access
 from app.models.stock import Stock
+from app.models.user import User
 from app.schemas.stock import StockCreate, StockResponse, StockUpdate
 from app.services.stock_status import StockStatusService
 
@@ -25,8 +27,14 @@ async def get_pharmacy_stock(pharmacy_id: int, db: AsyncSession = Depends(get_db
 
 
 @router.post("", response_model=StockResponse, status_code=status.HTTP_201_CREATED)
-async def create_or_update_stock(stock_in: StockCreate, db: AsyncSession = Depends(get_db)):
+async def create_or_update_stock(
+    stock_in: StockCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_pharmacy_or_admin),
+):
     """Add or update stock quantity and status for a pharmacy."""
+    await verify_pharmacy_access(stock_in.pharmacy_id, current_user, db)
+
     stmt = select(Stock).where(
         and_(
             Stock.pharmacy_id == stock_in.pharmacy_id,
@@ -59,12 +67,19 @@ async def create_or_update_stock(stock_in: StockCreate, db: AsyncSession = Depen
 
 
 @router.patch("/{stock_id}", response_model=StockResponse)
-async def update_stock(stock_id: int, stock_update: StockUpdate, db: AsyncSession = Depends(get_db)):
+async def update_stock(
+    stock_id: int,
+    stock_update: StockUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_pharmacy_or_admin),
+):
     """Partially update stock item quantity or status."""
     stmt = select(Stock).where(Stock.id == stock_id)
     stock = (await db.execute(stmt)).scalar_one_or_none()
     if not stock:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stock record not found.")
+
+    await verify_pharmacy_access(stock.pharmacy_id, current_user, db)
 
     if stock_update.quantity is not None:
         stock.quantity = stock_update.quantity

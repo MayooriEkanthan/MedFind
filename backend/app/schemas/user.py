@@ -29,8 +29,17 @@ class UserResponse(BaseModel):
     created_at: datetime
 
 
+class UserProfileResponse(UserResponse):
+    pharmacy_id: Optional[int] = None
+    pharmacy_name: Optional[str] = None
+
+
 class Token(BaseModel):
     access_token: str
     token_type: str = "bearer"
     role: str
     user_id: int
+    email: Optional[str] = None
+    full_name: Optional[str] = None
+    pharmacy_id: Optional[int] = None
+    pharmacy_name: Optional[str] = None

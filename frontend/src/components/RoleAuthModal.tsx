@@ -10,7 +10,7 @@ interface RoleAuthModalProps {
 }
 
 export const RoleAuthModal: React.FC<RoleAuthModalProps> = ({ isOpen, role, onClose }) => {
-  const { login } = useAuth();
+  const { signIn, logout } = useAuth();
   const navigate = useNavigate();
 
   const isPharmacy = role === 'pharmacy_staff';
@@ -18,8 +18,8 @@ export const RoleAuthModal: React.FC<RoleAuthModalProps> = ({ isOpen, role, onCl
   const themeBgLight = isPharmacy ? '#fef2f2' : '#ecfdf5';
   const themeBorder = isPharmacy ? '#fecaca' : '#a7f3d0';
 
-  const defaultEmail = isPharmacy ? 'dispensary@metrocare.lk' : 'admin@medfind.lk';
-  const defaultPassword = isPharmacy ? 'pharmacy123' : 'admin123';
+  const defaultEmail = isPharmacy ? 'dispensary@metrocare.local' : 'admin@medfind.local';
+  const defaultPassword = isPharmacy ? 'PharmPass123!' : 'AdminPass123!';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -55,7 +55,7 @@ export const RoleAuthModal: React.FC<RoleAuthModalProps> = ({ isOpen, role, onCl
     setError(null);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password.trim()) {
       setError('Please provide both email address and password');
@@ -65,35 +65,31 @@ export const RoleAuthModal: React.FC<RoleAuthModalProps> = ({ isOpen, role, onCl
     setLoading(true);
     setError(null);
 
-    // Simulate authentication
-    setTimeout(() => {
+    try {
+      const profile = await signIn(email.trim(), password);
       if (isPharmacy) {
-        login(
-          {
-            email: email.trim(),
-            role: 'pharmacy_staff',
-            full_name: 'Dr. Nihal Perera',
-            pharmacyName: 'State Pharmaceuticals Corporation (Rajya Osusala)',
-          },
-          'token-pharmacy-staff-authenticated'
-        );
-        setLoading(false);
+        if (profile.role !== 'pharmacy_staff' && profile.role !== 'admin') {
+          logout();
+          setError('This account does not have Pharmacy Staff permissions.');
+          return;
+        }
         onClose();
         navigate('/pharmacy/dashboard');
       } else {
-        login(
-          {
-            email: email.trim(),
-            role: 'admin',
-            full_name: 'MedFind System Administrator',
-          },
-          'token-admin-authenticated'
-        );
-        setLoading(false);
+        if (profile.role !== 'admin') {
+          logout();
+          setError('This account does not have Administrator permissions.');
+          return;
+        }
         onClose();
         navigate('/admin/dashboard');
       }
-    }, 350);
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail;
+      setError(typeof detail === 'string' ? detail : 'Authentication failed. Check your email and password.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -235,7 +231,7 @@ export const RoleAuthModal: React.FC<RoleAuthModalProps> = ({ isOpen, role, onCl
               <input
                 type="email"
                 className="form-input"
-                placeholder={isPharmacy ? 'dispensary@metrocare.lk' : 'admin@medfind.lk'}
+                placeholder={isPharmacy ? 'dispensary@metrocare.local' : 'admin@medfind.local'}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 style={{ paddingLeft: '2.5rem', fontSize: '0.9rem' }}

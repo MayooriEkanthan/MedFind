@@ -24,25 +24,36 @@ import { RoleAuthModal } from './RoleAuthModal';
 export const Navbar: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, role, quickLoginAs, logout } = useAuth();
+  const { user, role, logout } = useAuth();
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalRole, setAuthModalRole] = useState<'pharmacy_staff' | 'admin'>('pharmacy_staff');
 
   const isActive = (path: string) => location.pathname === path;
 
+  const isPharmacyPortal =
+    (role === 'pharmacy_staff' || role === 'admin') && location.pathname.startsWith('/pharmacy');
+  const isAdminPortal = role === 'admin' && location.pathname.startsWith('/admin');
+
   const handleGoToPharmacy = () => {
-    quickLoginAs('pharmacy_staff');
-    navigate('/pharmacy/dashboard');
+    if (role === 'pharmacy_staff' || role === 'admin') {
+      navigate('/pharmacy/dashboard');
+    } else {
+      setAuthModalRole('pharmacy_staff');
+      setAuthModalOpen(true);
+    }
   };
 
   const handleGoToAdmin = () => {
-    quickLoginAs('admin');
-    navigate('/admin/dashboard');
+    if (role === 'admin') {
+      navigate('/admin/dashboard');
+    } else {
+      setAuthModalRole('admin');
+      setAuthModalOpen(true);
+    }
   };
 
   const handleGoToUser = () => {
-    quickLoginAs('patient');
     navigate('/');
   };
 
@@ -107,8 +118,8 @@ export const Navbar: React.FC = () => {
             </div>
           </Link>
 
-          {/* Active Mode Pill Indicator (Only displayed when logged in to a staff/admin portal) */}
-          {role === 'pharmacy_staff' ? (
+          {/* Active Mode Pill Indicator (Only displayed inside staff/admin portal) */}
+          {isPharmacyPortal ? (
             <span
               className="badge"
               style={{
@@ -120,7 +131,7 @@ export const Navbar: React.FC = () => {
             >
               <Building2 size={13} /> Pharmacy Staff View
             </span>
-          ) : role === 'admin' ? (
+          ) : isAdminPortal ? (
             <span
               className="badge"
               style={{
@@ -135,9 +146,9 @@ export const Navbar: React.FC = () => {
           ) : null}
         </div>
 
-        {/* Dynamic Navigation according to Role */}
+        {/* Dynamic Navigation according to Portal */}
         <nav style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', flexWrap: 'wrap' }}>
-          {role === 'pharmacy_staff' ? (
+          {isPharmacyPortal ? (
             /* ================= PHARMACY STAFF NAV ================= */
             <>
               <Link
@@ -264,7 +275,7 @@ export const Navbar: React.FC = () => {
                     alignItems: 'center',
                     gap: '0.35rem',
                   }}
-                  title="Switch to Administrator View (it will be updated and verified before access in future development)"
+                  title="Switch to Administrator Portal"
                 >
                   <Shield size={14} /> Admin Portal
                 </button>
@@ -290,7 +301,7 @@ export const Navbar: React.FC = () => {
                 </button>
               </div>
             </>
-          ) : role === 'admin' ? (
+          ) : isAdminPortal ? (
             /* ================= ADMINISTRATOR NAV ================= */
             <>
               <Link
@@ -391,7 +402,7 @@ export const Navbar: React.FC = () => {
                     alignItems: 'center',
                     gap: '0.35rem',
                   }}
-                  title="Switch to Pharmacy Staff View (it will be updated and verified before access in future development)"
+                  title="Switch to Pharmacy Staff Portal"
                 >
                   <Building2 size={14} /> Pharmacy Portal
                 </button>
@@ -524,10 +535,10 @@ export const Navbar: React.FC = () => {
                     onMouseLeave={(e) => {
                       e.currentTarget.style.background = '#fef2f2';
                     }}
-                    title="Direct preview access to Pharmacy Portal (it will be updated and verified before access in future development)"
+                    title="Sign in to Pharmacy Staff Portal"
                   >
                     <Building2 size={12} strokeWidth={2.5} style={{ color: '#dc2626' }} />
-                    Pharmacies
+                    {role === 'pharmacy_staff' || role === 'admin' ? 'Pharmacy Portal' : 'Pharmacies'}
                   </button>
 
                   {/* 2nd Small Button: Admin */}
@@ -556,24 +567,38 @@ export const Navbar: React.FC = () => {
                     onMouseLeave={(e) => {
                       e.currentTarget.style.background = '#ecfdf5';
                     }}
-                    title="Direct preview access to Administrator Portal (it will be updated and verified before access in future development)"
+                    title="Sign in to Administrator Portal"
                   >
                     <Shield size={12} strokeWidth={2.5} style={{ color: '#059669' }} />
-                    Admin
+                    {role === 'admin' ? 'Admin Portal' : 'Admin'}
                   </button>
-                </div>
 
-                <span
-                  style={{
-                    fontSize: '0.62rem',
-                    color: '#64748b',
-                    fontStyle: 'italic',
-                    whiteSpace: 'nowrap',
-                    lineHeight: 1,
-                  }}
-                >
-                  (it will be updated and verified before access in future development)
-                </span>
+                  {user && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        logout();
+                        navigate('/');
+                      }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.25rem',
+                        fontSize: '0.72rem',
+                        fontWeight: 600,
+                        padding: '0.26rem 0.5rem',
+                        borderRadius: '6px',
+                        background: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        color: '#475569',
+                        cursor: 'pointer',
+                      }}
+                      title={`Signed in as ${user.email} — Sign out`}
+                    >
+                      <LogOut size={12} />
+                    </button>
+                  )}
+                </div>
               </div>
             </>
           )}

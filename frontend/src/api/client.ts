@@ -18,3 +18,19 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   }
   return config;
 });
+
+// Clear stale auth state if backend rejects a stored token with 401
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const requestUrl = error?.config?.url || '';
+    const isAuthEndpoint = requestUrl.includes('/auth/login') || requestUrl.includes('/auth/register');
+    if (error?.response?.status === 401 && !isAuthEndpoint && localStorage.getItem('medfind_token')) {
+      localStorage.removeItem('medfind_token');
+      localStorage.removeItem('medfind_user');
+      localStorage.removeItem('medfind_role');
+      window.dispatchEvent(new CustomEvent('medfind:unauthorized'));
+    }
+    return Promise.reject(error);
+  }
+);

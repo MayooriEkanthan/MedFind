@@ -5,7 +5,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.core.db import get_db
+from app.core.deps import require_pharmacy_or_admin, verify_pharmacy_access
 from app.models.enquiry import Enquiry, EnquiryStatus
+from app.models.user import User
 from app.schemas.enquiry import EnquiryCreate, EnquiryRespond, EnquiryResponse
 
 router = APIRouter(prefix="/enquiries", tags=["Enquiries"])
@@ -28,8 +30,13 @@ async def submit_enquiry(enquiry_in: EnquiryCreate, db: AsyncSession = Depends(g
 
 
 @router.get("/pharmacy/{pharmacy_id}", response_model=List[EnquiryResponse])
-async def get_pharmacy_enquiries(pharmacy_id: int, db: AsyncSession = Depends(get_db)):
+async def get_pharmacy_enquiries(
+    pharmacy_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_pharmacy_or_admin),
+):
     """Pharmacy staff retrieves all incoming customer inquiries."""
+    await verify_pharmacy_access(pharmacy_id, current_user, db)
     stmt = (
         select(Enquiry)
         .where(Enquiry.pharmacy_id == pharmacy_id)
@@ -44,12 +51,15 @@ async def respond_to_enquiry(
     enquiry_id: int,
     payload: EnquiryRespond,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_pharmacy_or_admin),
 ):
     """Pharmacy answers or updates status of an enquiry."""
     stmt = select(Enquiry).where(Enquiry.id == enquiry_id)
     enquiry = (await db.execute(stmt)).scalar_one_or_none()
     if not enquiry:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Enquiry not found.")
+
+    await verify_pharmacy_access(enquiry.pharmacy_id, current_user, db)
 
     enquiry.response_message = payload.response_message
     enquiry.status = payload.status

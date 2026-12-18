@@ -1,5 +1,6 @@
 import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { ProtectedRoute } from './components/ProtectedRoute';
 
 // Medicine Seeker Pages
 import { Home } from './pages/Home';
@@ -50,24 +51,28 @@ export const AppRoutes: React.FC = () => {
 
       {/* 2. Pharmacy Staff Pages */}
       <Route path="/pharmacy/register" element={<PharmacyRegistration />} />
-      <Route path="/pharmacy" element={<Navigate to="/pharmacy/dashboard" replace />} />
-      <Route path="/pharmacy/dashboard" element={<PharmacyDashboard />} />
-      <Route path="/pharmacy/inventory" element={<PharmacyInventory />} />
-      <Route path="/pharmacy/stock-update" element={<QuickStockUpdate />} />
-      <Route path="/pharmacy/stock" element={<QuickStockUpdate />} />
-      <Route path="/pharmacy/enquiries" element={<Enquiries />} />
-      <Route path="/pharmacy/holds" element={<Holds />} />
-      <Route path="/pharmacy/settings" element={<PharmacySettings />} />
-      <Route path="/pharmacy/analytics" element={<PharmacyAnalytics />} />
+      <Route element={<ProtectedRoute allowedRoles={['pharmacy_staff', 'admin']} />}>
+        <Route path="/pharmacy" element={<Navigate to="/pharmacy/dashboard" replace />} />
+        <Route path="/pharmacy/dashboard" element={<PharmacyDashboard />} />
+        <Route path="/pharmacy/inventory" element={<PharmacyInventory />} />
+        <Route path="/pharmacy/stock-update" element={<QuickStockUpdate />} />
+        <Route path="/pharmacy/stock" element={<QuickStockUpdate />} />
+        <Route path="/pharmacy/enquiries" element={<Enquiries />} />
+        <Route path="/pharmacy/holds" element={<Holds />} />
+        <Route path="/pharmacy/settings" element={<PharmacySettings />} />
+        <Route path="/pharmacy/analytics" element={<PharmacyAnalytics />} />
+      </Route>
 
       {/* 3. Administrator Pages */}
-      <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
-      <Route path="/admin/dashboard" element={<AdminDashboard />} />
-      <Route path="/admin/pharmacies" element={<AdminPharmacies />} />
-      <Route path="/admin/medicines" element={<AdminMedicineCatalogue />} />
-      <Route path="/admin/inventory" element={<AdminInventoryMonitoring />} />
-      <Route path="/admin/users" element={<AdminUsers />} />
-      <Route path="/admin/reports" element={<AdminReports />} />
+      <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
+        <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
+        <Route path="/admin/dashboard" element={<AdminDashboard />} />
+        <Route path="/admin/pharmacies" element={<AdminPharmacies />} />
+        <Route path="/admin/medicines" element={<AdminMedicineCatalogue />} />
+        <Route path="/admin/inventory" element={<AdminInventoryMonitoring />} />
+        <Route path="/admin/users" element={<AdminUsers />} />
+        <Route path="/admin/reports" element={<AdminReports />} />
+      </Route>
 
       {/* Catch-all fallback */}
       <Route path="*" element={<Navigate to="/" replace />} />

@@ -29,27 +29,6 @@ export const PharmacyDashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Development Preview Banner */}
-      <div
-        style={{
-          background: '#fef2f2',
-          border: '1.5px solid #fecaca',
-          borderRadius: '10px',
-          padding: '0.75rem 1.1rem',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '0.65rem',
-          color: '#991b1b',
-          fontSize: '0.86rem',
-          fontWeight: 600,
-        }}
-      >
-        <span style={{ fontSize: '1.15rem' }}>ℹ️</span>
-        <span>
-          <strong>Pharmacy Staff View:</strong> Direct preview access is active. (It will be updated and verified before access in future development)
-        </span>
-      </div>
-
       <div
         style={{
           display: 'grid',

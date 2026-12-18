@@ -42,7 +42,44 @@ export interface HoldRequest {
   quantity: number;
 }
 
+export interface LoginResponse {
+  access_token: string;
+  token_type: string;
+  role: 'patient' | 'pharmacy_staff' | 'admin';
+  user_id: number;
+  email?: string;
+  full_name?: string;
+  pharmacy_id?: number | null;
+  pharmacy_name?: string | null;
+}
+
+export interface UserMeResponse {
+  id: number;
+  email: string;
+  full_name?: string;
+  phone_number?: string;
+  role: 'patient' | 'pharmacy_staff' | 'admin';
+  is_active: boolean;
+  pharmacy_id?: number | null;
+  pharmacy_name?: string | null;
+}
+
+export interface RegisterRequest {
+  email: string;
+  password: string;
+  full_name?: string;
+  phone_number?: string;
+  role: 'patient' | 'pharmacy_staff';
+}
+
 export const api = {
+  // Authentication
+  login: (email: string, password: string) =>
+    apiClient.post<LoginResponse>('/auth/login', { email, password }),
+  register: (data: RegisterRequest) =>
+    apiClient.post<UserMeResponse>('/auth/register', data),
+  getMe: () => apiClient.get<UserMeResponse>('/auth/me'),
+
   // Search
   searchMedicine: (query: string, city?: string) =>
     apiClient.get<StockPublicView[]>('/search', { params: { q: query, city } }),
@@ -90,5 +127,6 @@ export const api = {
   // Admin
   getAdminStats: () => apiClient.get('/admin/stats'),
   getUsers: () => apiClient.get('/admin/users'),
+  triggerRetentionPurge: () => apiClient.post('/admin/retention/purge'),
 };
 

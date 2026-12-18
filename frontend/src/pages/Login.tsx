@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { useAuth, UserRole } from '../context/AuthContext';
-import { User, Building2, ShieldCheck, ArrowRight, CheckCircle2, Lock, Mail, Plus, Shield } from 'lucide-react';
+import { api } from '../api/endpoints';
+import { User, Building2, ArrowRight, CheckCircle2, Lock, Mail, Plus, Shield, ShieldCheck } from 'lucide-react';
 
 export const Login: React.FC = () => {
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const initialRole = (searchParams.get('role') as UserRole) || 'patient';
   const initialMode = searchParams.get('mode') === 'register' ? 'register' : 'login';
 
@@ -16,79 +18,105 @@ export const Login: React.FC = () => {
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const { login, quickLoginAs } = useAuth();
+  const { signIn, logout } = useAuth();
   const navigate = useNavigate();
+  const redirectFrom = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname;
 
-  const handleRoleSelect = (role: 'patient' | 'pharmacy_staff' | 'admin') => {
-    setSelectedRole(role);
-    if (role === 'pharmacy_staff') {
-      setEmail('dispensary@metrocare.local');
-    } else if (role === 'admin') {
-      setEmail('admin@medfind.local');
-    } else {
-      setEmail('patient@medfind.local');
+  const navigateForRole = (role: UserRole) => {
+    if (redirectFrom && !redirectFrom.startsWith('/login')) {
+      if (role === 'admin' || (role === 'pharmacy_staff' && redirectFrom.startsWith('/pharmacy'))) {
+        navigate(redirectFrom, { replace: true });
+        return;
+      }
     }
-  };
-
-  const handleInstantDemoLogin = (role: 'patient' | 'pharmacy_staff' | 'admin') => {
-    if (role === 'admin') {
-      login(
-        {
-          email: 'admin@medfind.local',
-          role: 'admin',
-          full_name: 'MedFind System Admin',
-        },
-        'token-admin'
-      );
-      navigate('/admin/dashboard');
-      return;
-    }
-
-    quickLoginAs(role);
     if (role === 'pharmacy_staff') {
       navigate('/pharmacy/dashboard');
+    } else if (role === 'admin') {
+      navigate('/admin/dashboard');
     } else {
       navigate('/search');
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleRoleSelect = (role: 'patient' | 'pharmacy_staff' | 'admin') => {
+    setSelectedRole(role);
+    setError(null);
+    if (mode === 'login') {
+      if (role === 'pharmacy_staff') {
+        setEmail('dispensary@metrocare.local');
+      } else if (role === 'admin') {
+        setEmail('admin@medfind.local');
+      } else {
+        setEmail('patient@medfind.local');
+      }
+    }
+  };
+
+  const handleInstantDemoLogin = async (targetRole: 'patient' | 'pharmacy_staff' | 'admin') => {
+    setSelectedRole(targetRole);
+    setError(null);
+    setLoading(true);
+    const demoCreds =
+      targetRole === 'pharmacy_staff'
+        ? { email: 'dispensary@metrocare.local', pass: 'PharmPass123!' }
+        : targetRole === 'admin'
+        ? { email: 'admin@medfind.local', pass: 'AdminPass123!' }
+        : { email: 'patient@medfind.local', pass: 'PatientPass123!' };
+
+    try {
+      const profile = await signIn(demoCreds.email, demoCreds.pass);
+      navigateForRole(profile.role);
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail;
+      setError(typeof detail === 'string' ? detail : 'Demo sign-in failed. Is the backend running?');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
     setLoading(true);
 
-    setTimeout(() => {
-      login(
-        {
-          email:
-            email ||
-            (selectedRole === 'pharmacy_staff'
-              ? 'dispensary@metrocare.local'
-              : selectedRole === 'admin'
-              ? 'admin@medfind.local'
-              : 'patient@medfind.local'),
+    try {
+      if (mode === 'register') {
+        if (selectedRole === 'admin') {
+          setError('Administrator accounts cannot be self-registered. Please contact an existing admin.');
+          return;
+        }
+        await api.register({
+          email: email.trim(),
+          password,
+          full_name: fullName.trim() || undefined,
           role: selectedRole,
-          full_name:
-            fullName ||
-            (selectedRole === 'pharmacy_staff'
-              ? 'John Pharmacist'
-              : selectedRole === 'admin'
-              ? 'System Admin'
-              : 'Sarah Connor'),
-          pharmacyName: selectedRole === 'pharmacy_staff' ? 'Metro Care Pharmacy' : undefined,
-        },
-        'token-12345'
-      );
-      setLoading(false);
-
-      if (selectedRole === 'pharmacy_staff') {
-        navigate('/pharmacy/dashboard');
-      } else if (selectedRole === 'admin') {
-        navigate('/admin/dashboard');
-      } else {
-        navigate('/search');
+        });
       }
-    }, 400);
+
+      const profile = await signIn(email.trim(), password);
+      if (selectedRole === 'admin' && profile.role !== 'admin') {
+        logout();
+        setError('This account does not have Administrator privileges.');
+        return;
+      }
+      if (selectedRole === 'pharmacy_staff' && profile.role === 'patient') {
+        logout();
+        setError('This account is a Patient account and cannot access the Pharmacy portal.');
+        return;
+      }
+      navigateForRole(profile.role);
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail;
+      if (Array.isArray(detail) && detail.length > 0) {
+        setError(detail[0]?.msg || 'Please check your input fields.');
+      } else {
+        setError(typeof detail === 'string' ? detail : 'Authentication failed. Please check your credentials.');
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -411,6 +439,21 @@ export const Login: React.FC = () => {
         </p>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          {error && (
+            <div
+              style={{
+                padding: '0.65rem 0.85rem',
+                borderRadius: '8px',
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#dc2626',
+                fontSize: '0.84rem',
+                fontWeight: 600,
+              }}
+            >
+              {error}
+            </div>
+          )}
           {mode === 'register' && (
             <div style={{ position: 'relative' }}>
               <User
