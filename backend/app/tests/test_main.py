@@ -116,3 +116,62 @@ async def test_protected_routes_enforce_roles(client: AsyncClient):
 
     # Pharmacy staff still cannot access admin endpoints
     assert (await client.get("/api/admin/stats", headers=staff_headers)).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_prescription_sample_and_text_upload(client: AsyncClient):
+    sample_res = await client.get("/api/prescriptions/sample")
+    assert sample_res.status_code == 200
+    sample_data = sample_res.json()
+    assert len(sample_data["extracted_medicines"]) == 3
+    names = {m["name"].lower() for m in sample_data["extracted_medicines"]}
+    assert "amoxicillin" in names
+    assert "paracetamol" in names
+
+    # Upload a plain-text prescription slip
+    slip = b"Rx:\nAmoxicillin 500mg Capsule 1 cap every 8 hours x 5 days\nOmeprazole 20mg Capsule OD\n"
+    upload_res = await client.post(
+        "/api/prescriptions/upload",
+        files={"file": ("rx_slip.txt", slip, "text/plain")},
+    )
+    assert upload_res.status_code == 200
+    data = upload_res.json()
+    assert data["ocr_engine"] == "text"
+    extracted_names = {m["name"].lower() for m in data["extracted_medicines"]}
+    assert "amoxicillin" in extracted_names
+    assert "omeprazole" in extracted_names
+
+
+@pytest.mark.asyncio
+async def test_prescription_image_ocr_and_invalid_image(client: AsyncClient):
+    from io import BytesIO
+    from PIL import Image, ImageDraw
+
+    # Invalid image bytes should return 400
+    bad_res = await client.post(
+        "/api/prescriptions/upload",
+        files={"file": ("broken.png", b"not-a-valid-png", "image/png")},
+    )
+    assert bad_res.status_code == 400
+
+    # Valid generated image with printed prescription text
+    img = Image.new("RGB", (900, 300), "white")
+    draw = ImageDraw.Draw(img)
+    draw.text((40, 60), "Amoxicillin 500mg Capsule", fill="black")
+    draw.text((40, 140), "Paracetamol 500mg Tablet TDS", fill="black")
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    buf.seek(0)
+
+    res = await client.post(
+        "/api/prescriptions/upload",
+        files={"file": ("rx.png", buf.getvalue(), "image/png")},
+    )
+    assert res.status_code == 200
+    payload = res.json()
+    assert payload["filename"] == "rx.png"
+    # On Windows with winocr enabled, verify real OCR extracted the medicines
+    if payload["ocr_engine"] == "windows-ocr":
+        names = {m["name"].lower() for m in payload["extracted_medicines"]}
+        assert "amoxicillin" in names
+        assert "paracetamol" in names

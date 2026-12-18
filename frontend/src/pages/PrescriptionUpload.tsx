@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import {
   UploadCloud,
   FileText,
@@ -11,21 +11,16 @@ import {
   Trash2,
   Sparkles,
   Lock,
-  Image,
   RefreshCw,
   FolderOpen,
   Clipboard,
+  Search,
+  Camera,
 } from 'lucide-react';
-import { api } from '../api/endpoints';
+import { api, ExtractedMedicineResponse, PrescriptionUploadResponse } from '../api/endpoints';
+import { CameraScannerModal } from '../components/CameraScannerModal';
 
-interface ExtractedMedicine {
-  id: string;
-  name: string;
-  strength: string;
-  form: string;
-  frequency: string;
-  confidence: number;
-}
+type ExtractedMedicine = ExtractedMedicineResponse;
 
 export const PrescriptionUpload: React.FC = () => {
   const navigate = useNavigate();
@@ -40,26 +35,13 @@ export const PrescriptionUpload: React.FC = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [ocrEngine, setOcrEngine] = useState<string | null>(null);
+  const [ocrMessage, setOcrMessage] = useState<string | null>(null);
+  const [rawOcrText, setRawOcrText] = useState<string>('');
+  const [showRawText, setShowRawText] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
 
-  // Extracted mock OCR data
-  const [extractedMedicines, setExtractedMedicines] = useState<ExtractedMedicine[]>([
-    {
-      id: '1',
-      name: 'Amoxicillin',
-      strength: '500mg',
-      form: 'Capsule',
-      frequency: '1 capsule every 8 hours x 5 days',
-      confidence: 96,
-    },
-    {
-      id: '2',
-      name: 'Paracetamol',
-      strength: '650mg',
-      form: 'Tablet',
-      frequency: '1 tablet TDS PRN for pain',
-      confidence: 92,
-    },
-  ]);
+  const [extractedMedicines, setExtractedMedicines] = useState<ExtractedMedicine[]>([]);
 
   // Support Ctrl+V paste from clipboard (e.g. screenshot or saved image)
   useEffect(() => {
@@ -103,38 +85,42 @@ export const PrescriptionUpload: React.FC = () => {
 
     setIsProcessing(true);
     setUploadProgress(20);
+    setRawOcrText('');
+    setOcrEngine(null);
+    setOcrMessage(null);
 
-    // Call backend API if running, with smooth fallback
+    const progressTimer = setInterval(() => {
+      setUploadProgress((prev) => (prev < 85 ? prev + 15 : prev));
+    }, 200);
+
     try {
       const formData = new FormData();
       formData.append('file', file);
-
-      // Simulate progressive scanning steps
-      const progressTimer = setInterval(() => {
-        setUploadProgress((prev) => (prev < 85 ? prev + 20 : prev));
-      }, 200);
 
       const res = await api.uploadPrescription(formData);
       clearInterval(progressTimer);
       setUploadProgress(100);
 
-      if (res.data?.extracted_medicines && res.data.extracted_medicines.length > 0) {
-        setExtractedMedicines(res.data.extracted_medicines);
-      }
+      setExtractedMedicines(res.data?.extracted_medicines || []);
+      setRawOcrText(res.data?.raw_text || '');
+      setOcrEngine(res.data?.ocr_engine || null);
+      setOcrMessage(res.data?.message || null);
+      setShowRawText((res.data?.extracted_medicines?.length || 0) === 0 && Boolean(res.data?.raw_text));
 
       setTimeout(() => {
         setIsProcessing(false);
         setStep(2);
-      }, 400);
-    } catch (err) {
-      console.warn('Backend prescription endpoint notice (using client OCR scan):', err);
-      // Graceful local scan fallback ensures user experience is never blocked
-      setUploadProgress(85);
-      setTimeout(() => {
-        setUploadProgress(100);
-        setIsProcessing(false);
-        setStep(2);
-      }, 500);
+      }, 250);
+    } catch (err: any) {
+      clearInterval(progressTimer);
+      setIsProcessing(false);
+      setUploadProgress(0);
+      const detail = err?.response?.data?.detail;
+      setErrorMessage(
+        typeof detail === 'string'
+          ? detail
+          : 'Could not process prescription via OCR server. Ensure backend is running and file is a valid image or PDF.'
+      );
     }
   };
 
@@ -167,11 +153,48 @@ export const PrescriptionUpload: React.FC = () => {
     }
   };
 
-  const handleSimulateSample = () => {
-    // Create a mock sample file
-    const blob = new Blob(['Sample Doctor Prescription Slip'], { type: 'text/plain' });
-    const sampleFile = new File([blob], 'Dr_Perera_Hospital_Prescription.pdf', { type: 'application/pdf' });
-    processFile(sampleFile);
+  const handleAutoScanDetected = (
+    result: PrescriptionUploadResponse,
+    previewDataUrl: string,
+    file: File
+  ) => {
+    setFileSelected(file);
+    setFileName(result.filename || file.name);
+    setFileSize(`${result.file_size_kb} KB`);
+    setPreviewUrl(previewDataUrl);
+    setExtractedMedicines(result.extracted_medicines || []);
+    setRawOcrText(result.raw_text || '');
+    setOcrEngine(result.ocr_engine || null);
+    setOcrMessage(result.message || null);
+    setShowRawText(false);
+    setCameraOpen(false);
+    setStep(2);
+  };
+
+  const handleSimulateSample = async () => {
+    setErrorMessage(null);
+    setIsProcessing(true);
+    setUploadProgress(40);
+    setPreviewUrl(null);
+    setFileSelected(null);
+
+    try {
+      const res = await api.getSamplePrescription();
+      setUploadProgress(100);
+      setFileName(res.data.filename);
+      setFileSize(`${res.data.file_size_kb} KB`);
+      setExtractedMedicines(res.data.extracted_medicines || []);
+      setRawOcrText(res.data.raw_text || '');
+      setOcrEngine(res.data.ocr_engine || 'sample-parser');
+      setOcrMessage(res.data.message || null);
+      setShowRawText(false);
+      setIsProcessing(false);
+      setStep(2);
+    } catch {
+      setIsProcessing(false);
+      setUploadProgress(0);
+      setErrorMessage('Failed to load sample prescription from backend.');
+    }
   };
 
   const handleUpdateMedicine = (id: string, field: keyof ExtractedMedicine, value: string) => {
@@ -199,8 +222,11 @@ export const PrescriptionUpload: React.FC = () => {
   };
 
   const handleSearchDispensaries = () => {
-    const q = extractedMedicines.map((m) => m.name).join(' ');
-    navigate(`/results?q=${encodeURIComponent(q || 'Amoxicillin')}`);
+    const first = extractedMedicines[0];
+    if (!first) return;
+    navigate(
+      `/results?q=${encodeURIComponent(first.name)}&strength=${encodeURIComponent(first.strength)}&form=${encodeURIComponent(first.form)}`
+    );
   };
 
   return (
@@ -423,7 +449,7 @@ export const PrescriptionUpload: React.FC = () => {
             </div>
           </label>
 
-          {/* Quick Alternative Actions: Browse Button, Clipboard Paste & Sample Prescription */}
+          {/* Quick Alternative Actions: Live Camera, Browse Button & Sample Prescription */}
           <div
             style={{
               display: 'flex',
@@ -434,6 +460,15 @@ export const PrescriptionUpload: React.FC = () => {
               paddingTop: '0.25rem',
             }}
           >
+            <button
+              type="button"
+              onClick={() => setCameraOpen(true)}
+              className="btn-red-cross"
+              style={{ fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}
+            >
+              <Camera size={15} /> Scan with Live Camera
+            </button>
+
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -567,23 +602,71 @@ export const PrescriptionUpload: React.FC = () => {
                   {fileName || 'Prescription_Document.pdf'}
                 </div>
                 <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
-                  {fileSize || '142 KB'} • Scanned & Verified with NMRA Formulary
+                  {fileSize || '142 KB'} • Engine: {ocrEngine || 'ocr'} • Matched with MedFind Registry
                 </div>
               </div>
             </div>
 
-            <button
-              onClick={() => {
-                setStep(1);
-                setFileSelected(null);
-                setPreviewUrl(null);
-              }}
-              className="btn-secondary"
-              style={{ fontSize: '0.82rem', padding: '0.35rem 0.75rem' }}
-            >
-              Upload Different File
-            </button>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              {rawOcrText && (
+                <button
+                  type="button"
+                  onClick={() => setShowRawText((v) => !v)}
+                  className="btn-secondary"
+                  style={{ fontSize: '0.82rem', padding: '0.35rem 0.75rem' }}
+                >
+                  {showRawText ? 'Hide Extracted Text' : 'View Extracted Text'}
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  setStep(1);
+                  setFileSelected(null);
+                  setPreviewUrl(null);
+                }}
+                className="btn-secondary"
+                style={{ fontSize: '0.82rem', padding: '0.35rem 0.75rem' }}
+              >
+                Upload Different File
+              </button>
+            </div>
           </div>
+
+          {ocrMessage && (
+            <div
+              style={{
+                padding: '0.75rem 1rem',
+                borderRadius: 'var(--radius-sm)',
+                background: extractedMedicines.length > 0 ? '#ecfdf5' : '#fffbeb',
+                border: `1px solid ${extractedMedicines.length > 0 ? '#a7f3d0' : '#fde68a'}`,
+                color: extractedMedicines.length > 0 ? '#065f46' : '#92400e',
+                fontSize: '0.86rem',
+                fontWeight: 600,
+              }}
+            >
+              {ocrMessage}
+            </div>
+          )}
+
+          {showRawText && rawOcrText && (
+            <div
+              style={{
+                background: '#0f172a',
+                color: '#e2e8f0',
+                padding: '0.9rem 1rem',
+                borderRadius: 'var(--radius-sm)',
+                fontSize: '0.8rem',
+                fontFamily: 'monospace',
+                whiteSpace: 'pre-wrap',
+                lineHeight: 1.5,
+              }}
+            >
+              <div style={{ fontSize: '0.72rem', color: '#94a3b8', marginBottom: '0.4rem', fontWeight: 700 }}>
+                RAW EXTRACTED OCR / PDF TEXT
+              </div>
+              {rawOcrText}
+            </div>
+          )}
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
             <div>
@@ -602,7 +685,25 @@ export const PrescriptionUpload: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            {extractedMedicines.map((med, idx) => (
+            {extractedMedicines.length === 0 ? (
+              <div
+                style={{
+                  border: '1px dashed #cbd5e1',
+                  borderRadius: 'var(--radius-sm)',
+                  padding: '2rem 1rem',
+                  textAlign: 'center',
+                  color: '#64748b',
+                }}
+              >
+                <p style={{ marginBottom: '0.75rem', fontWeight: 600 }}>
+                  No medicines were matched automatically from this file.
+                </p>
+                <button type="button" onClick={handleAddNewMedicine} className="btn-primary">
+                  <Plus size={15} /> Add Medicine Manually
+                </button>
+              </div>
+            ) : (
+              extractedMedicines.map((med, idx) => (
               <div
                 key={med.id}
                 style={{
@@ -671,15 +772,36 @@ export const PrescriptionUpload: React.FC = () => {
                       <option value="Syrup">Syrup</option>
                       <option value="Inhaler">Inhaler</option>
                       <option value="Injection">Injection</option>
+                      <option value="Cream">Cream</option>
+                      <option value="Ointment">Ointment</option>
+                      <option value="Drops">Drops</option>
                     </select>
                   </div>
                 </div>
 
-                <div style={{ fontSize: '0.82rem', color: '#475569' }}>
-                  Prescription Note: <em>{med.frequency}</em>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <div style={{ fontSize: '0.82rem', color: '#475569' }}>
+                    Prescription Note: <em>{med.frequency}</em>
+                  </div>
+                  {med.name.trim() && (
+                    <Link
+                      to={`/results?q=${encodeURIComponent(med.name)}&strength=${encodeURIComponent(med.strength)}&form=${encodeURIComponent(med.form)}`}
+                      style={{
+                        fontSize: '0.8rem',
+                        fontWeight: 700,
+                        color: '#0284c7',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.3rem',
+                      }}
+                    >
+                      <Search size={13} /> Check Pharmacy Stock
+                    </Link>
+                  )}
                 </div>
               </div>
-            ))}
+            ))
+            )}
           </div>
 
           <div
@@ -703,12 +825,23 @@ export const PrescriptionUpload: React.FC = () => {
             >
               Back to Upload
             </button>
-            <button onClick={handleSearchDispensaries} className="btn-primary">
-              Search Sri Lanka Pharmacies for These Items <ArrowRight size={16} />
+            <button
+              onClick={handleSearchDispensaries}
+              className="btn-primary"
+              disabled={extractedMedicines.length === 0}
+            >
+              Search Sri Lanka Pharmacies{extractedMedicines[0] ? ` for ${extractedMedicines[0].name}` : ''} <ArrowRight size={16} />
             </button>
           </div>
         </div>
       )}
+
+      <CameraScannerModal
+        isOpen={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onCaptureFile={processFile}
+        onAutoScanDetected={handleAutoScanDetected}
+      />
     </div>
   );
 };

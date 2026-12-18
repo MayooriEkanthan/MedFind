@@ -64,6 +64,28 @@ export interface UserMeResponse {
   pharmacy_name?: string | null;
 }
 
+export interface ExtractedMedicineResponse {
+  id: string;
+  name: string;
+  strength: string;
+  form: string;
+  frequency: string;
+  confidence: number;
+  matched_medicine_id?: number | null;
+  matched_brand_name?: string | null;
+}
+
+export interface PrescriptionUploadResponse {
+  status: string;
+  filename: string;
+  file_size_kb: number;
+  content_type: string;
+  ocr_engine: string;
+  raw_text: string;
+  extracted_medicines: ExtractedMedicineResponse[];
+  message: string;
+}
+
 export interface RegisterRequest {
   email: string;
   password: string;
@@ -119,10 +141,10 @@ export const api = {
 
   // Prescriptions
   uploadPrescription: (formData: FormData) =>
-    apiClient.post('/prescriptions/upload', formData, {
+    apiClient.post<PrescriptionUploadResponse>('/prescriptions/upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     }),
-  getSamplePrescription: () => apiClient.get('/prescriptions/sample'),
+  getSamplePrescription: () => apiClient.get<PrescriptionUploadResponse>('/prescriptions/sample'),
 
   // Admin
   getAdminStats: () => apiClient.get('/admin/stats'),
